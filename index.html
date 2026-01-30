@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>RPG Ultimate</title>
+
+<style>
+body{
+ margin:0;
+ background:black;
+ text-align:center;
+}
+
+canvas{
+ background:#111;
+ display:block;
+ margin:auto;
+}
+
+/* ปุ่มใหญ่ */
+.btn{
+ position:fixed;
+ bottom:15px;
+ width:90px;
+ height:90px;
+ background:#333;
+ color:white;
+ font-size:28px;
+ border:none;
+ border-radius:18px;
+ opacity:0.8;
+}
+
+#left{left:15px;}
+#right{left:120px;}
+
+#skill{right:225px;}
+#fire{right:120px;}
+#shop{right:15px;}
+</style>
+</head>
+
+<body>
+
+<canvas id="game" width="360" height="600"></canvas>
+
+<button id="left" class="btn">◀</button>
+<button id="right" class="btn">▶</button>
+
+<button id="skill" class="btn">✨</button>
+<button id="fire" class="btn">🔥</button>
+<button id="shop" class="btn">🛒</button>
+
+<script>
+
+const c=document.getElementById("game");
+const ctx=c.getContext("2d");
+
+/* PLAYER */
+let player={
+ x:165,y:480,w:30,h:30,
+ hp:120,maxHp:120,
+ lv:1,exp:0,next:60,
+ gold:200,
+ dmg:15,
+ speed:6,
+ weapon:1,
+ skillCd:0
+};
+
+/* DATA */
+let bullets=[];
+let skills=[];
+let enemies=[];
+let map=1;
+let gameOver=false;
+let inShop=false;
+
+/* CONTROL */
+let L=false,R=false;
+
+/* LOAD */
+if(localStorage.save){
+ Object.assign(player,JSON.parse(localStorage.save));
+}
+
+/* TOUCH */
+left.ontouchstart=()=>L=true;
+left.ontouchend=()=>L=false;
+
+right.ontouchstart=()=>R=true;
+right.ontouchend=()=>R=false;
+
+fire.onclick=shoot;
+skill.onclick=useSkill;
+shop.onclick=()=>inShop=!inShop;
+
+/* SAVE */
+function save(){
+ localStorage.save=JSON.stringify(player);
+}
+
+/* SHOOT */
+function shoot(){
+
+ if(gameOver||inShop)return;
+
+ let dmg=player.weapon==2?player.dmg*2:player.dmg;
+
+ bullets.push({
+  x:player.x+12,
+  y:player.y,
+  s:8,
+  d:dmg
+ });
+
+}
+
+/* SKILL */
+function useSkill(){
+
+ if(player.skillCd>0||inShop)return;
+
+ skills.push({
+  x:player.x-20,
+  y:player.y-20,
+  r:100
+ });
+
+ player.skillCd=250;
+
+}
+
+/* SPAWN */
+function spawn(){
+
+ let boss=map%5==0;
+
+ enemies.push({
+  x:Math.random()*320,
+  y:-50,
+  w:boss?70:35,
+  h:boss?70:35,
+  hp:boss?400:60+map*15,
+  sp:boss?1.2:2.5+map*0.2,
+  boss:boss
+ });
+
+}
+
+setInterval(spawn,1200);
+
+/* UPDATE */
+function update(){
+
+ if(gameOver)return;
+
+ if(L&&player.x>0)player.x-=player.speed;
+ if(R&&player.x<330)player.x+=player.speed;
+
+ if(player.skillCd>0)player.skillCd--;
+
+ bullets.forEach(b=>b.y-=b.s);
+ bullets=bullets.filter(b=>b.y>-10);
+
+ skills.forEach(s=>s.y-=2);
+ skills=skills.filter(s=>s.y>-300);
+
+ enemies.forEach(e=>{
+  e.y+=e.sp;
+
+  if(hit(e,player)){
+   player.hp-=e.boss?25:12;
+   e.hp=0;
+  }
+ });
+
+ bullets.forEach(b=>{
+  enemies.forEach(e=>{
+   if(hit(b,e)){
+    e.hp-=b.d;
+    b.y=-100;
+   }
+  });
+ });
+
+ skills.forEach(s=>{
+  enemies.forEach(e=>{
+   if(dist(s,e)<s.r){
+    e.hp-=6;
+   }
+  });
+ });
+
+ enemies=enemies.filter(e=>{
+  if(e.hp<=0){
+
+   player.exp+=25;
+   player.gold+=25;
+
+   if(player.exp>=player.next)levelUp();
+
+   return false;
+  }
+
+  if(e.y>600)return false;
+
+  return true;
+ });
+
+ if(player.hp<=0){
+  gameOver=true;
+  save();
+ }
+
+}
+
+/* LEVEL */
+function levelUp(){
+
+ player.lv++;
+ player.exp=0;
+ player.next+=50;
+
+ player.maxHp+=25;
+ player.hp=player.maxHp;
+ player.dmg+=7;
+
+ if(player.lv%5==0)map++;
+
+ save();
+
+}
+
+/* CHECK */
+function hit(a,b){
+
+ return a.x<b.x+b.w &&
+        a.x+a.w>b.x &&
+        a.y<b.y+b.h &&
+        a.y+a.h>b.y;
+
+}
+
+function dist(a,b){
+
+ let x=a.x-(b.x+b.w/2);
+ let y=a.y-(b.y+b.h/2);
+
+ return Math.sqrt(x*x+y*y);
+
+}
+
+/* DRAW */
+function draw(){
+
+ ctx.clearRect(0,0,360,600);
+
+ /* PLAYER */
+ ctx.fillStyle="lime";
+ ctx.fillRect(player.x,player.y,30,30);
+
+ /* BULLET */
+ ctx.fillStyle="yellow";
+ bullets.forEach(b=>{
+  ctx.fillRect(b.x,b.y,6,14);
+ });
+
+ /* SKILL */
+ ctx.strokeStyle="cyan";
+ skills.forEach(s=>{
+  ctx.beginPath();
+  ctx.arc(s.x+15,s.y+15,s.r,0,Math.PI*2);
+  ctx.stroke();
+ });
+
+ /* ENEMY */
+ enemies.forEach(e=>{
+  ctx.fillStyle=e.boss?"purple":"red";
+  ctx.fillRect(e.x,e.y,e.w,e.h);
+ });
+
+ /* UI */
+ ctx.fillStyle="white";
+ ctx.font="15px Arial";
+
+ ctx.fillText("HP:"+player.hp+"/"+player.maxHp,10,20);
+ ctx.fillText("LV:"+player.lv,10,40);
+ ctx.fillText("EXP:"+player.exp+"/"+player.next,10,60);
+ ctx.fillText("GOLD:"+player.gold,10,80);
+ ctx.fillText("MAP:"+map,10,100);
+
+ if(player.skillCd>0)
+ ctx.fillText("SKILL:"+Math.floor(player.skillCd/60),10,120);
+
+ if(inShop)drawShop();
+
+ if(gameOver){
+  ctx.fillStyle="red";
+  ctx.font="42px Arial";
+  ctx.fillText("GAME OVER",55,300);
+ }
+
+}
+
+/* SHOP */
+function drawShop(){
+
+ ctx.fillStyle="rgba(0,0,0,0.9)";
+ ctx.fillRect(0,0,360,600);
+
+ ctx.fillStyle="white";
+ ctx.font="22px Arial";
+
+ ctx.fillText("SHOP",135,60);
+
+ ctx.font="17px Arial";
+
+ ctx.fillText("1) +25 DMG (70G)",70,140);
+ ctx.fillText("2) x2 WEAPON (120G)",70,190);
+ ctx.fillText("3) +150 HP (90G)",70,240);
+
+ ctx.fillText("Tap Screen To Buy",90,520);
+
+}
+
+/* BUY */
+c.onclick=e=>{
+
+ if(!inShop)return;
+
+ let y=e.offsetY;
+
+ if(y>120&&y<150&&player.gold>=70){
+  player.gold-=70;
+  player.dmg+=25;
+ }
+
+ if(y>170&&y<200&&player.gold>=120){
+  player.gold-=120;
+  player.weapon=2;
+ }
+
+ if(y>220&&y<250&&player.gold>=90){
+  player.gold-=90;
+  player.maxHp+=150;
+  player.hp=player.maxHp;
+ }
+
+ save();
+
+};
+
+/* LOOP */
+function loop(){
+
+ update();
+ draw();
+
+ requestAnimationFrame(loop);
+
+}
+
+loop();
+
+</script>
+</body>
+</html>
